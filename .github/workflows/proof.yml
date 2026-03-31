@@ -1,0 +1,55 @@
+name: F48 SO_MARK_DOMAIN_INFO_SILENT Auth Bypass Proof
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  proof-arm64:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System Info
+        run: |
+          echo "=== System ==="
+          uname -a
+          sw_vers
+          echo "=== Architecture ==="
+          uname -m
+          arch
+          echo "=== User ==="
+          id
+          echo "=== XNU version ==="
+          sysctl kern.osrelease kern.version
+
+      - name: Compile PoC
+        run: |
+          clang -o F48_poc F48_github_actions_poc.c -Wall -Wextra -O2
+          file F48_poc
+          echo "Compiled successfully"
+
+      - name: Run PoC (unprivileged setsockopt test)
+        run: |
+          echo "Running as: $(id)"
+          echo "---"
+          ./F48_poc 2>&1 | tee f48_output.txt
+          POC_EXIT=$?
+          echo "---"
+          echo "Exit code: $POC_EXIT"
+          if [ $POC_EXIT -eq 0 ]; then
+            echo "BUG CONFIRMED: setsockopt(SO_MARK_DOMAIN_INFO_SILENT) succeeds without auth"
+          else
+            echo "BUG APPEARS FIXED: setsockopt was rejected"
+          fi
+          exit $POC_EXIT
+
+      - name: Upload proof artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f48-domain-info-silent-proof-arm64
+          path: f48_output.txt
+          retention-days: 90
